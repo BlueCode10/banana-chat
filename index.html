@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banana Chat · Nano Banana 2.1</title>
+<script src="https://js.puter.com/v2/"></script>
+<style>
+  :root {
+    --bg: #131314; --panel: #1e1f20; --panel2: #282a2c; --text: #e3e3e3;
+    --muted: #9aa0a6; --accent: #8ab4f8; --err: #f28b82; --radius: 22px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+  }
+  button {
+    font: inherit; color: var(--text); background: var(--panel2); border: 0;
+    border-radius: 999px; padding: 8px 14px; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.2); }
+  button:disabled { opacity: .5; cursor: default; }
+
+  /* sidebar */
+  #side {
+    width: 270px; flex: none; background: var(--panel); display: flex; flex-direction: column;
+    padding: 12px; gap: 10px; transition: margin-left .2s;
+  }
+  body.side-closed #side { margin-left: -270px; }
+  #newChat { text-align: left; padding: 10px 16px; }
+  #side .label { color: var(--muted); font-size: 13px; padding: 6px 8px 0; }
+  #chatList { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .chatItem {
+    display: flex; align-items: center; border-radius: 999px; padding: 0 4px 0 14px;
+    cursor: pointer; color: var(--text);
+  }
+  .chatItem:hover { background: var(--panel2); }
+  .chatItem.active { background: #1f3760; }
+  .chatItem span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 0; font-size: 14px; }
+  .chatItem button { background: transparent; padding: 4px 9px; visibility: hidden; color: var(--muted); }
+  .chatItem:hover button, .chatItem.active button { visibility: visible; }
+  #side .status { color: var(--muted); font-size: 12px; padding: 0 8px; }
+
+  /* main column */
+  #mainCol { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
+  header { display: flex; align-items: center; padding: 12px 20px; gap: 12px; }
+  header h1 { font-size: 18px; font-weight: 500; margin: 0; flex: 1; }
+  header h1 span { color: var(--muted); font-size: 13px; margin-left: 6px; }
+  #menuBtn { background: transparent; font-size: 18px; padding: 6px 10px; }
+  #account { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+  #scroller { flex: 1; overflow-y: auto; width: 100%; display: flex; flex-direction: column; }
+  #scroller::-webkit-scrollbar, #chatList::-webkit-scrollbar { width: 10px; }
+  #scroller::-webkit-scrollbar-thumb, #chatList::-webkit-scrollbar-thumb { background: #444746; border-radius: 10px; }
+  #scroller::-webkit-scrollbar-track, #chatList::-webkit-scrollbar-track { background: transparent; }
+  #chat {
+    flex: 1; padding: 20px; display: flex; flex-direction: column;
+    gap: 18px; max-width: 820px; width: 100%; margin: 0 auto;
+  }
+  .frame { min-height: 40px; }
+  .nav { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-size: 13px; }
+  .nav button { background: transparent; padding: 6px 9px; font-size: 15px; }
+  .nav button:disabled { opacity: .3; }
+  .welcome { margin: auto; text-align: center; color: var(--muted); }
+  .welcome h2 {
+    font-size: 32px; font-weight: 500; margin: 0 0 8px;
+    background: linear-gradient(90deg, #4285f4, #9b72cb, #d96570);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .msg { display: flex; flex-direction: column; gap: 8px; }
+  .msg.user { align-items: flex-end; }
+  .bubble {
+    background: var(--panel2); padding: 10px 16px; border-radius: 18px;
+    max-width: 85%; white-space: pre-wrap; word-wrap: break-word;
+  }
+  .msg.bot .bubble { background: transparent; padding: 0; }
+  .msg img { max-width: min(100%, 512px); border-radius: 14px; display: block; }
+  .msg.user img { max-width: 160px; }
+  .msg.bot .frame img { cursor: zoom-in; }
+  .actions { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+  .actions button { font-size: 13px; padding: 6px 12px; }
+  .error { color: var(--err); }
+  .warn { color: var(--muted); font-size: 12px; }
+  .spinner {
+    width: 22px; height: 22px; border: 3px solid var(--panel2);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  footer { padding: 0 20px 18px; max-width: 820px; width: 100%; margin: 0 auto; }
+  #composer {
+    background: var(--panel); border-radius: var(--radius); padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  #attachPreview { display: none; align-items: center; gap: 8px; }
+  #attachPreview img { height: 56px; border-radius: 10px; }
+  #attachPreview button { padding: 2px 9px; }
+  #prompt {
+    width: 100%; resize: none; border: 0; outline: 0; background: transparent;
+    color: var(--text); font: inherit; max-height: 200px; padding: 4px 6px;
+  }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row .spacer { flex: 1; }
+  select {
+    font: inherit; font-size: 13px; color: var(--text); background: var(--panel2);
+    border: 0; border-radius: 999px; padding: 6px 10px;
+  }
+  #send { background: var(--accent); color: #062e6f; font-weight: 600; }
+  .note { text-align: center; color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+  /* viewer */
+  #viewer {
+    position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.97);
+    display: flex; flex-direction: column;
+  }
+  #viewer .vbar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; }
+  #viewer .vbar .title { flex: 1; color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #viewer .vstage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 12px 20px; }
+  #viewer .vstage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+  #viewer .vstage .bubble { max-width: 420px; }
+  #viewer .side { width: 44px; height: 44px; font-size: 22px; padding: 0; flex: none; }
+  #viewer .vimg { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; }
+
+  @media (max-width: 760px) {
+    #side { position: fixed; inset: 0 auto 0 0; z-index: 5; box-shadow: 0 0 40px #000; }
+    header h1 span { display: none; }
+  }
+</style>
+</head>
+<body>
+<aside id="side">
+  <button id="newChat">＋ New chat</button>
+  <div class="label">Recent</div>
+  <div id="chatList"></div>
+  <div class="status" id="saveStatus"></div>
+</aside>
+
+<div id="mainCol">
+  <header>
+    <button id="menuBtn" title="Show or hide chats">☰</button>
+    <h1>Banana Chat <span>Nano Banana 2.1 via Puter</span></h1>
+    <div id="account"><span id="who">Checking sign-in…</span><button id="authBtn" hidden></button></div>
+  </header>
+
+  <div id="scroller"><main id="chat"></main></div>
+
+  <footer>
+    <div id="composer">
+      <div id="attachPreview"><img id="attachImg" alt=""><button id="clearAttach" title="Remove photo">✕</button></div>
+      <textarea id="prompt" rows="1" placeholder="Ask Nano Banana 2.1…"></textarea>
+      <div class="row">
+        <button id="attachBtn" title="Attach a photo">＋ Photo</button>
+        <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+        <select id="quality" title="Quality">
+          <option value="1K" selected>1K</option>
+          <option value="2K">2K</option>
+          <option value="4K">4K</option>
+        </select>
+        <select id="ratio" title="Aspect ratio">
+          <option value="">Auto ratio</option>
+          <option value="1:1">1:1</option>
+          <option value="3:4">3:4</option>
+          <option value="4:3">4:3</option>
+          <option value="9:16">9:16</option>
+          <option value="16:9">16:9</option>
+        </select>
+        <span class="spacer"></span>
+        <button id="send">Send</button>
+      </div>
+    </div>
+    <div class="note">Uses your free Puter account allowance (resets monthly). Chats are saved in your Puter storage.</div>
+  </footer>
+</div>
+
+<div id="viewer" hidden>
+  <div class="vbar">
+    <span class="title" id="vTitle"></span>
+    <span class="nav" id="vCount"></span>
+    <button id="vDownload">⬇ Download</button>
+    <button id="vEdit">✎ Edit</button>
+    <button id="vClose" title="Close (Esc)">✕</button>
+  </div>
+  <div class="vstage">
+    <button class="side" id="vPrev" title="Previous version (←)">‹</button>
+    <div class="vimg" id="vImg"></div>
+    <button class="side" id="vNext" title="Next version (→)">›</button>
+  </div>
+</div>
+
+<script>
+const MODEL = "gemini-nano-banana-2.1";
+const ROOT = "BananaChat";                 // folder in your Puter storage
+const $ = (id) => document.getElementById(id);
+const chatEl = $("chat"), promptEl = $("prompt"), fileEl = $("file");
+const WELCOME = `<div class="welcome"><h2>Hello there</h2>
+  <div>Describe an image, or attach a photo and say how to change it.</div></div>`;
+const EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+
+let attached = null;     // Blob of the photo waiting to be sent
+let chatIndex = [];      // [{ id, title, updated }]
+let current = null;      // the open chat (saved shape, see newChatObj)
+let openToken = 0;       // guards against switching chats while one loads
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const signedIn = () => { try { return puter.auth.isSignedIn(); } catch { return false; } };
+
+// ---------- storage (Puter cloud) ----------
+function setStatus(t) { $("saveStatus").textContent = t; }
+
+async function readJSON(path, fallback) {
+  try { return JSON.parse(await (await puter.fs.read(path)).text()); }
+  catch { return fallback; }
+}
+async function writeFile(path, data) {
+  await puter.fs.write(path, data, { createMissingParents: true, overwrite: true });
+}
+
+async function loadIndex() {
+  chatIndex = await readJSON(`${ROOT}/index.json`, []);
+  renderSidebar();
+}
+
+let saveChain = Promise.resolve();
+function saveChat(chat) {
+  // Queue saves so they never overlap.
+  saveChain = saveChain.then(async () => {
+    chat.updated = Date.now();
+    try {
+      setStatus("Saving…");
+      await writeFile(`${ROOT}/chats/${chat.id}.json`, JSON.stringify(chat));
+      const entry = { id: chat.id, title: chat.title, updated: chat.updated };
+      chatIndex = [entry, ...chatIndex.filter(c => c.id !== chat.id)];
+      await writeFile(`${ROOT}/index.json`, JSON.stringify(chatIndex));
+      setStatus("All chats saved");
+    } catch (e) {
+      console.error(e);
+      setStatus("Couldn't save. Check your Puter storage.");
+    }
+    renderSidebar();
+  });
+  return saveChain;
+}
+let idxTimer;
+function saveSoon(chat) { clearTimeout(idxTimer); idxTimer = setTimeout(() => saveChat(chat), 1200); }
+
+async function saveBlob(chat, blob, prefix) {
+  const path = `${ROOT}/chats/${chat.id}/${prefix}-${uid()}.${EXT[blob.type] || "png"}`;
+  try { await writeFile(path, blob); return path; }
+  catch (e) { console.error(e); return null; }
+}
+async function readBlob(path) {
+  try { return await puter.fs.read(path); } catch { return null; }
+}
+
+async function deleteChat(id) {
+  const entry = chatIndex.find(c => c.id === id);
+  if (!confirm(`Delete "${entry ? entry.title : "this chat"}"? Its images are deleted too.`)) return;
+  await saveChain;
+  chatIndex = chatIndex.filter(c => c.id !== id);
+  try {
+    await writeFile(`${ROOT}/index.json`, JSON.stringify(chatIndex));
+    await puter.fs.delete([`${ROOT}/chats/${id}.json`]).catch(() => {});
+    await puter.fs.delete([`${ROOT}/chats/${id}`], { recursive: true }).catch(() => {});
+  } catch (e) { console.error(e); }
+  if (current && current.id === id) newChat();
+  renderSidebar();
+}
+
+// ---------- sidebar ----------
+function renderSidebar() {
+  const list = $("chatList");
+  list.replaceChildren();
+  if (!signedIn()) { setStatus("Sign in to see your saved chats."); return; }
+  if (!chatIndex.length) {
+    const d = document.createElement("div"); d.className = "status"; d.textContent = "No saved chats yet.";
+    list.appendChild(d);
+  }
+  for (const c of chatIndex) {
+    const row = document.createElement("div");
+    row.className = "chatItem" + (current && current.id === c.id ? " active" : "");
+    const s = document.createElement("span"); s.textContent = c.title; s.title = c.title;
+    const del = document.createElement("button"); del.textContent = "🗑"; del.title = "Delete chat";
+    del.onclick = (e) => { e.stopPropagation(); deleteChat(c.id); };
+    row.onclick = () => openChat(c.id);
+    row.append(s, del);
+    list.appendChild(row);
+  }
+}
+function closeSideOnMobile() { if (innerWidth <= 760) document.body.classList.add("side-closed"); }
+$("menuBtn").onclick = () => document.body.classList.toggle("side-closed");
+$("newChat").onclick = () => { newChat(); closeSideOnMobile(); };
+if (innerWidth <= 760) document.body.classList.add("side-closed");
+
+function newChat() {
+  openToken++;
+  current = null;
+  chatEl.innerHTML = WELCOME;
+  setAttachment(null);
+  renderSidebar();
+  promptEl.focus();
+}
+
+async function openChat(id) {
+  const token = ++openToken;
+  closeSideOnMobile();
+  chatEl.innerHTML = '<div class="welcome"><div class="spinner" style="margin:auto"></div></div>';
+  const chat = await readJSON(`${ROOT}/chats/${id}.json`, null);
+  if (token !== openToken) return;
+  if (!chat) { chatEl.innerHTML = '<div class="welcome error">Couldn\'t open this chat.</div>'; return; }
+  current = chat;
+  renderSidebar();
+
+  // Load every image first, then draw the chat in one go.
+  const blobs = {};
+  const paths = new Set();
+  for (const it of chat.items) {
+    if (it.input) paths.add(it.input);
+    for (const v of it.versions || []) if (v.path) paths.add(v.path);
+  }
+  await Promise.all([...paths].map(async p => { blobs[p] = await readBlob(p); }));
+  if (token !== openToken) return;
+
+  chatEl.replaceChildren();
+  for (const it of chat.items) {
+    const inputBlob = it.input ? blobs[it.input] : null;
+    if (it.role === "user") { renderUser(it.text, inputBlob); continue; }
+    const runtime = it.versions.map(v => {
+      if (v.error) return { error: v.error };
+      const blob = v.path ? blobs[v.path] : null;
+      if (blob) return { img: imgFromBlob(blob, it.text), blob };
+      if (v.url) { const img = new Image(); img.src = v.url; img.alt = it.text; return { img }; }
+      return { error: "This image couldn't be loaded from your Puter storage." };
+    });
+    const gen = makeGeneration(addMsg("bot"), chat, it, runtime, inputBlob);
+    if (runtime.length) gen.show(Math.min(it.idx || 0, runtime.length - 1));
+  }
+  scrollDown();
+}
+
+// ---------- account ----------
+async function refreshAccount() {
+  const who = $("who"), btn = $("authBtn");
+  try {
+    if (signedIn()) {
+      const u = await puter.auth.getUser();
+      who.textContent = u && u.username ? u.username : "Signed in";
+      btn.textContent = "Sign out";
+      btn.onclick = () => { puter.auth.signOut(); chatIndex = []; newChat(); refreshAccount(); };
+      await loadIndex();
+    } else {
+      who.textContent = "Not signed in";
+      btn.textContent = "Sign in to Puter";
+      btn.onclick = async () => { try { await puter.auth.signIn(); } catch (e) {} refreshAccount(); };
+      renderSidebar();
+    }
+  } catch (e) {
+    who.textContent = "Puter didn't load. Check your internet connection.";
+  }
+  btn.hidden = false;
+}
+
+// ---------- attachments ----------
+function setAttachment(blob) {
+  attached = blob;
+  const prev = $("attachPreview");
+  if (!blob) { prev.style.display = "none"; $("attachImg").removeAttribute("src"); return; }
+  $("attachImg").src = URL.createObjectURL(blob);
+  prev.style.display = "flex";
+}
+$("attachBtn").onclick = () => fileEl.click();
+fileEl.onchange = () => { if (fileEl.files[0]) setAttachment(fileEl.files[0]); fileEl.value = ""; };
+$("clearAttach").onclick = () => setAttachment(null);
+promptEl.addEventListener("paste", (e) => {
+  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+  if (item) { setAttachment(item.getAsFile()); e.preventDefault(); }
+});
+
+// ---------- chat rendering ----------
+function addMsg(role) {
+  chatEl.querySelector(".welcome")?.remove();
+  const m = document.createElement("div");
+  m.className = "msg " + role;
+  chatEl.appendChild(m);
+  return m;
+}
+function renderUser(text, blob) {
+  const u = addMsg("user");
+  if (blob) { const t = document.createElement("img"); t.src = URL.createObjectURL(blob); u.appendChild(t); }
+  const b = document.createElement("div"); b.className = "bubble"; b.textContent = text; u.appendChild(b);
+}
+function imgFromBlob(blob, alt) { const i = new Image(); i.src = URL.createObjectURL(blob); i.alt = alt; return i; }
+function scrollDown() { const s = $("scroller"); s.scrollTop = s.scrollHeight; }
+
+function errorText(e) {
+  const code = e?.error?.code || e?.code || "";
+  const msg = e?.error?.message || e?.message || (typeof e === "string" ? e : JSON.stringify(e));
+  if (/insufficient_funds/i.test(code + msg)) return "Your free Puter allowance for this month is used up. It resets next month.";
+  if (/moderation|safety|blocked/i.test(code + msg)) return "Google's safety filter refused this request. Try rewording, or a different photo.";
+  if (/auth|sign/i.test(code + msg)) return "Please sign in to Puter first (button at the top right).";
+  return "Something went wrong: " + msg;
+}
+
+async function downloadImage(v) {
+  try {
+    const blob = v.blob || await (await fetch(v.img.src)).blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "nano-banana-" + Date.now() + "." + (EXT[blob.type] || "png");
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch {
+    window.open(v.img.src, "_blank"); // fallback: open it, then right-click → Save image
+  }
+}
+async function blobForEdit(v) {
+  if (v.blob) return v.blob;
+  try { return await (await fetch(v.img.src)).blob(); } catch { return null; }
+}
+
+// ---------- sending ----------
+async function send() {
+  const text = promptEl.value.trim();
+  if (!text) { promptEl.focus(); return; }
+  if (!signedIn()) {
+    try { await puter.auth.signIn(); } catch { }
+    await refreshAccount();
+    if (!signedIn()) return;
+  }
+  if (!current) {
+    current = { id: uid(), title: text.slice(0, 60), created: Date.now(), updated: Date.now(), items: [] };
+  }
+  const chat = current;
+  const inputBlob = attached;
+
+  renderUser(text, inputBlob);
+  promptEl.value = ""; autoGrow(); setAttachment(null);
+  $("send").disabled = true;
+
+  const botEl = addMsg("bot");
+  const sp = document.createElement("div"); sp.className = "spinner"; botEl.appendChild(sp);
+  scrollDown();
+
+  const inputPath = inputBlob ? await saveBlob(chat, inputBlob, "in") : null;
+  const item = {
+    role: "bot", text, quality: $("quality").value, ratio: $("ratio").value,
+    input: inputPath, versions: [], idx: 0
+  };
+  chat.items.push({ role: "user", text, input: inputPath }, item);
+  sp.remove();
+
+  const gen = makeGeneration(botEl, chat, item, [], inputBlob);
+  await gen.run(true);
+  $("send").disabled = false;
+}
+
+// One bot reply. Keeps every version (first try + each Redo), like Gemini's "‹ 2/3 ›".
+// item = what gets saved; versions = what's on screen ({ img, blob } or { error }).
+function makeGeneration(bot, chat, item, versions, inputBlob) {
+  let idx = -1, busy = false;
+  const text = item.text;
+
+  const frame = document.createElement("div"); frame.className = "frame";
+  const acts = document.createElement("div"); acts.className = "actions";
+  const dl = document.createElement("button"); dl.textContent = "⬇ Download";
+  const ed = document.createElement("button"); ed.textContent = "✎ Edit this image";
+  const redo = document.createElement("button"); redo.textContent = "↻ Redo";
+  const nav = document.createElement("span"); nav.className = "nav";
+  const prev = document.createElement("button"); prev.textContent = "‹"; prev.title = "Previous version";
+  const count = document.createElement("span");
+  const next = document.createElement("button"); next.textContent = "›"; next.title = "Next version";
+  const warn = document.createElement("div"); warn.className = "warn";
+  nav.append(prev, count, next);
+  acts.append(dl, ed, redo, nav);
+  bot.append(frame, acts, warn);
+  acts.hidden = true;
+
+  function show(i) {
+    idx = i;
+    frame.replaceChildren();
+    const v = versions[idx];
+    if (v.img) frame.appendChild(v.img);
+    else {
+      const d = document.createElement("div"); d.className = "bubble error"; d.textContent = v.error;
+      frame.appendChild(d);
+    }
+    acts.hidden = false;
+    dl.hidden = ed.hidden = !v.img;
+    nav.hidden = versions.length < 2;
+    count.textContent = `${idx + 1} / ${versions.length}`;
+    prev.disabled = busy || idx === 0;
+    next.disabled = busy || idx === versions.length - 1;
+    redo.disabled = busy;
+    warn.textContent = v.unsaved ? "This image couldn't be saved to your Puter storage, so it may disappear later. Download it to keep it." : "";
+    if (item.idx !== idx) { item.idx = idx; saveSoon(chat); }
+  }
+
+  async function run(first) {
+    busy = true;
+    redo.disabled = prev.disabled = next.disabled = true;
+    acts.hidden = true;      // Redo and ‹ 1/2 › only appear once the image is done
+    warn.textContent = "";
+    frame.replaceChildren();
+    const sp = document.createElement("div"); sp.className = "spinner"; frame.appendChild(sp);
+    if (first) scrollDown();
+
+    const opts = { model: MODEL, quality: item.quality };
+    if (item.ratio) opts.aspect_ratio = item.ratio;
+    if (inputBlob) {
+      opts.input_image = inputBlob;
+      if (inputBlob.type) opts.input_image_mime_type = inputBlob.type;
+    }
+
+    try {
+      const img = await puter.ai.txt2img(text, opts);
+      img.alt = text;
+      // Keep a copy in Puter storage (the link Puter returns is temporary).
+      let blob = null;
+      try { const r = await fetch(img.src); if (r.ok) blob = await r.blob(); } catch { }
+      const path = blob ? await saveBlob(chat, blob, "out") : null;
+      if (path) {
+        versions.push({ img: imgFromBlob(blob, text), blob });
+        item.versions.push({ path });
+      } else {
+        versions.push({ img, blob, unsaved: true });
+        item.versions.push({ url: img.src });
+      }
+    } catch (e) {
+      console.error(e);
+      const msg = errorText(e);
+      versions.push({ error: msg });
+      item.versions.push({ error: msg });
+    }
+    busy = false;
+    show(versions.length - 1);
+    item.idx = idx;
+    await saveChat(chat);
+    if (first) scrollDown();
+  }
+
+  dl.onclick = () => downloadImage(versions[idx]);
+  ed.onclick = async () => { const b = await blobForEdit(versions[idx]); if (b) { setAttachment(b); promptEl.focus(); } };
+  redo.onclick = () => run(false);
+  prev.onclick = () => { if (idx > 0) show(idx - 1); };
+  next.onclick = () => { if (idx < versions.length - 1) show(idx + 1); };
+  frame.onclick = (e) => { if (e.target.tagName === "IMG") openViewer(api); };
+
+  const api = { run, show, text, versions, get idx() { return idx; }, get busy() { return busy; } };
+  return api;
+}
+
+// ---------- full-screen image viewer ----------
+let viewing = null;
+function openViewer(g) { viewing = g; renderViewer(); $("viewer").hidden = false; }
+function closeViewer() { $("viewer").hidden = true; viewing = null; }
+function renderViewer() {
+  const g = viewing, v = g.versions[g.idx], n = g.versions.length;
+  $("vTitle").textContent = g.text;
+  $("vCount").textContent = n > 1 ? `${g.idx + 1} / ${n}` : "";
+  $("vPrev").hidden = $("vNext").hidden = n < 2;
+  $("vPrev").disabled = g.busy || g.idx === 0;
+  $("vNext").disabled = g.busy || g.idx === n - 1;
+  $("vDownload").hidden = $("vEdit").hidden = !v.img;
+  let el;
+  if (v.img) { el = new Image(); el.src = v.img.src; el.alt = g.text; }
+  else { el = document.createElement("div"); el.className = "bubble error"; el.textContent = v.error; }
+  $("vImg").replaceChildren(el);
+}
+function stepViewer(d) {
+  const i = viewing.idx + d;
+  if (viewing.busy || i < 0 || i >= viewing.versions.length) return;
+  viewing.show(i); renderViewer();
+}
+$("vPrev").onclick = () => stepViewer(-1);
+$("vNext").onclick = () => stepViewer(1);
+$("vClose").onclick = closeViewer;
+$("vDownload").onclick = () => downloadImage(viewing.versions[viewing.idx]);
+$("vEdit").onclick = async () => {
+  const b = await blobForEdit(viewing.versions[viewing.idx]);
+  closeViewer();
+  if (b) { setAttachment(b); promptEl.focus(); }
+};
+$("vImg").onclick = (e) => { if (e.target === e.currentTarget) closeViewer(); }; // click the dark area to close
+document.addEventListener("keydown", (e) => {
+  if (!viewing) return;
+  if (e.key === "Escape") closeViewer();
+  else if (e.key === "ArrowLeft") stepViewer(-1);
+  else if (e.key === "ArrowRight") stepViewer(1);
+});
+
+// ---------- composer ----------
+function autoGrow() { promptEl.style.height = "auto"; promptEl.style.height = promptEl.scrollHeight + "px"; }
+promptEl.addEventListener("input", autoGrow);
+promptEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+$("send").onclick = send;
+
+chatEl.innerHTML = WELCOME;
+window.addEventListener("load", refreshAccount);
+</script>
+</body>
+</html>
