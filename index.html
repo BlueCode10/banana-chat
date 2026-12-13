@@ -79,7 +79,7 @@
   .msg.bot .bubble { background: transparent; padding: 0; }
   .msg img { max-width: min(100%, 512px); border-radius: 14px; display: block; }
   .msg.user img { max-width: 160px; }
-  .msg.bot .frame img { cursor: zoom-in; }
+  .msg.bot .frame img, .msg.user img { cursor: zoom-in; }
   .actions { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
   .actions button { font-size: 13px; padding: 6px 12px; }
   .error { color: var(--err); }
@@ -387,7 +387,12 @@ function addMsg(role) {
 }
 function renderUser(text, blob) {
   const u = addMsg("user");
-  if (blob) { const t = document.createElement("img"); t.src = URL.createObjectURL(blob); u.appendChild(t); }
+  if (blob) {
+    const t = document.createElement("img"); t.src = URL.createObjectURL(blob); t.alt = "Your photo";
+    // Uploaded photos open in the same full-screen viewer (one version, no arrows).
+    t.onclick = () => openViewer({ text: "Your photo · " + text, versions: [{ img: t, blob }], idx: 0, busy: false, show() {} });
+    u.appendChild(t);
+  }
   const b = document.createElement("div"); b.className = "bubble"; b.textContent = text; u.appendChild(b);
 }
 function imgFromBlob(blob, alt) { const i = new Image(); i.src = URL.createObjectURL(blob); i.alt = alt; return i; }
